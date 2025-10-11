@@ -20,6 +20,10 @@ export interface Participant {
   joined: number; // Date.now()
 }
 
+interface StampPayload extends Stamp {
+  sender: string; // Participant.id
+}
+
 export interface RoomState {
   id?: string | undefined;
   client?: SupabaseClient;
@@ -48,7 +52,7 @@ export const room = $state<RoomState>({
     this.channel.send({
       type: "broadcast",
       event: "stamp",
-      payload: { ...stamp, sender: this.self.id },
+      payload: { ...stamp, sender: this.self.id } satisfies StampPayload,
     });
   },
   updatePresence(active) {
@@ -80,11 +84,11 @@ export const initializeRoom = () => {
       .on("broadcast", { event: "stamp" }, async (data) => {
         if (!isTabActive()) return;
 
-        const stamp: Stamp & { sender: string } = data.payload;
-        const loaded = await loadStamp(stamp);
+        const payload: StampPayload = data.payload;
+        const loaded = await loadStamp(payload);
         displayStamp({
           ...loaded,
-          sender: room.participants[stamp.sender]!,
+          sender: room.participants[payload.sender]!,
         });
       })
       .on("presence", { event: "sync" }, () => {
