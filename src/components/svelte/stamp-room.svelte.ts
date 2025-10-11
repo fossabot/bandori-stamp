@@ -43,7 +43,7 @@ export const room = $state<RoomState>({
   },
 
   send(stamp) {
-    if (!this.channel) return;
+    if (!this.channel || Object.keys(this.participants).length <= 1) return;
 
     this.channel.send({
       type: "broadcast",
