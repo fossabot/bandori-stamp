@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+
   import type { Member, Stamp } from "~/content.config";
   import { getRandomItem } from "~/utilities";
 
@@ -9,9 +11,6 @@
   import { isFiltered } from "./state-filter.svelte";
   import { displayStamp, playground } from "./state-playground.svelte";
   import { loadStamp } from "./utilities";
-
-  initializeRoom();
-  let showRoomMemberList = $state(false);
 
   interface Props {
     members: Member[];
@@ -33,56 +32,73 @@
     if (room.id === undefined) displayStamp(loaded);
     else displayStamp({ ...loaded, sender: room.self });
   };
+
+  onMount(() => {
+    const roomId = new URL(document.URL).searchParams.get("room") ?? undefined;
+    if (roomId === undefined) return;
+
+    const cleanupPromise = initializeRoom(roomId);
+    return async () => {
+      const cleanup = await cleanupPromise;
+      cleanup();
+    };
+  });
 </script>
 
-{#if room.id}
+<div class="absolute inset-0 flex flex-col items-center justify-center gap-4">
+  {#if room.id}
+    <div class="flex flex-col gap-2 sm:gap-x-4">
+      <div class="join">
+        <div class="indicator indicator-start">
+          <span class="indicator-item badge badge-soft badge-info font-medium">
+            {Object.keys(room.participants).length}
+          </span>
+          <button
+            popovertarget="room-participants-popover"
+            style="anchor-name: --room-participants-popover-anchor"
+            class="btn btn-primary join-item flex-1 font-medium"
+          >
+            Room "{room.id}"
+          </button>
+        </div>
+
+        <ul
+          popover
+          id="room-participants-popover"
+          style="position-anchor: --room-participants-popover-anchor"
+          class="dropdown dropdown-top menu bg-base-200 text-accent rounded-box mb-2 max-h-32 overflow-y-auto shadow-sm"
+        >
+          {#each Object.entries(room.participants) as [key, { displayName }], idx}
+            <li
+              class="block max-w-32 overflow-x-hidden text-ellipsis whitespace-nowrap"
+            >
+              {idx + 1} - {room.self.id === key
+                ? `${displayName} (You)`
+                : displayName}
+            </li>
+          {/each}
+        </ul>
+
+        <StampRoomConfig />
+      </div>
+    </div>
+  {/if}
+
   <div
-    class="absolute top-1/3 left-1/2 grid -translate-x-1/2 -translate-y-1/2 items-center gap-2 px-4 sm:gap-x-4"
+    class={[
+      "flex flex-col gap-4 transition-transform",
+      // room.id ? "-translate-y-1/5" : "-translate-y-1/2",
+    ]}
   >
-    <h2 class="col-span-2 text-center text-xl font-medium">
-      Room "{room.id}"
-    </h2>
-    <button
-      onclick={() => (showRoomMemberList = !showRoomMemberList)}
-      class={[
-        "badge badge-lg badge-primary tooltip flex-1 font-medium",
-        showRoomMemberList && "tooltip-open",
-      ]}
+    <button onclick={() => showRandomStamp(false)} class="btn btn-accent"
+      >{room.id ? "Send" : "Show"} Random</button
     >
-      <ul class="tooltip-content pointer-events-auto max-h-32 overflow-y-auto">
-        {#each Object.entries(room.participants) as [key, { displayName }], idx}
-          <li>
-            {idx + 1} - {room.self.id === key
-              ? `${displayName} (You)`
-              : displayName}
-          </li>
-        {/each}
-      </ul>
+    <button onclick={() => showRandomStamp(true)} class="btn btn-accent"
+      >{room.id ? "Send" : "Show"} Random Voiced</button
+    >
 
-      {Object.keys(room.participants).length}
-      <iconify-icon icon="line-md:person" width="20" class="-mr-1 -ml-2"
-      ></iconify-icon>
-      Active
-    </button>
-
-    <StampRoomConfig />
+    <StampBrowser {members} {stamps} />
   </div>
-{/if}
-
-<div
-  class={[
-    "absolute top-1/2 left-1/2 flex -translate-x-1/2 flex-col gap-4 transition-transform",
-    room.id ? "-translate-y-1/5" : "-translate-y-1/2",
-  ]}
->
-  <button onclick={() => showRandomStamp(false)} class="btn btn-accent"
-    >{room.id ? "Send" : "Show"} Random</button
-  >
-  <button onclick={() => showRandomStamp(true)} class="btn btn-accent"
-    >{room.id ? "Send" : "Show"} Random Voiced</button
-  >
-
-  <StampBrowser {members} {stamps} />
 </div>
 
 <div class="pointer-events-none absolute inset-0">

@@ -11,7 +11,7 @@
 
 <button
   onclick={() => stampRoomConfig!.showModal()}
-  class="btn btn-outline btn-sm btn-circle"
+  class="btn btn-primary btn-outline btn-square join-item"
   aria-label="Configure stamp room"
 >
   <iconify-icon icon="line-md:cog-filled" width="20"></iconify-icon>

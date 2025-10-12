@@ -1,10 +1,8 @@
 import {
-  createClient,
   type RealtimeChannel,
   type SupabaseClient,
 } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "astro:env/client";
-import { onMount } from "svelte";
 import { toast } from "svelte-sonner";
 
 import type { Stamp } from "~/content.config";
@@ -63,110 +61,104 @@ export const room = $state<RoomState>({
   },
 });
 
-export const initializeRoom = () => {
-  onMount(() => {
-    room.id = new URL(document.URL).searchParams.get("room") ?? undefined;
-    if (room.id === undefined) return;
+export const initializeRoom = async (id: string) => {
+  room.self = {
+    ...room.self,
+    ...JSON.parse(localStorage.getItem(LOCAL_STORAGE_STATE_KEY) ?? "{}"),
+    joined: Date.now(),
+  };
 
-    room.client = createClient(SUPABASE_URL, SUPABASE_KEY);
+  room.id = id;
 
-    room.self = {
-      ...room.self,
-      ...JSON.parse(localStorage.getItem(LOCAL_STORAGE_STATE_KEY) ?? "{}"),
-      joined: Date.now(),
-    };
+  const { createClient } = await import("@supabase/supabase-js");
+  room.client = createClient(SUPABASE_URL, SUPABASE_KEY);
+  room.channel = room.client.channel(room.id, {
+    config: { presence: { key: room.self.id } },
+  });
 
-    room.channel = room.client.channel(room.id, {
-      config: { presence: { key: room.self.id } },
-    });
+  room.channel
+    .on("broadcast", { event: "stamp" }, async (data) => {
+      if (!isTabActive()) return;
 
-    room.channel
-      .on("broadcast", { event: "stamp" }, async (data) => {
-        if (!isTabActive()) return;
+      const payload: StampPayload = data.payload;
+      const loaded = await loadStamp(payload);
+      displayStamp({
+        ...loaded,
+        sender: room.participants[payload.sender]!,
+      });
+    })
+    .on("presence", { event: "sync" }, () => {
+      room.participants = Object.fromEntries(
+        Object.entries(room.channel!.presenceState<Participant>()).map(
+          ([key, values]) => [key, values.at(-1)!],
+        ),
+      );
+    })
+    .on<Participant>("presence", { event: "join" }, ({ key, newPresences }) => {
+      if (!isTabActive()) return;
 
-        const payload: StampPayload = data.payload;
-        const loaded = await loadStamp(payload);
-        displayStamp({
-          ...loaded,
-          sender: room.participants[payload.sender]!,
-        });
-      })
-      .on("presence", { event: "sync" }, () => {
-        room.participants = Object.fromEntries(
-          Object.entries(room.channel!.presenceState<Participant>()).map(
-            ([key, values]) => [key, values.at(-1)!],
-          ),
-        );
-      })
-      .on<Participant>(
-        "presence",
-        { event: "join" },
-        ({ key, newPresences }) => {
-          if (!isTabActive()) return;
+      // if they already here...
+      if (key in room.participants) {
+        const oldName = room.participants[key]!.displayName;
+        const newName = newPresences[0]!.displayName;
 
-          // if they already here...
-          if (key in room.participants) {
-            const oldName = room.participants[key]!.displayName;
-            const newName = newPresences[0]!.displayName;
+        // if name is not modified
+        if (oldName === newName) return;
 
-            // if name is not modified
-            if (oldName === newName) return;
-
-            // if they are not ourselves...
-            if (room.self.id !== key) {
-              toast.info(
-                `${oldName} changed their display name to ${newName}.`,
-              );
-            } else {
-              toast.info(`Display name updated to ${newName}.`);
-            }
-          } else {
-            const { displayName, joined } = newPresences[0]!;
-            // if they are not ourselves AND if they join later than we do
-            if (room.self.id !== key && joined > room.self.joined)
-              toast.info(`${displayName} just joined!`);
-          }
-        },
-      )
-      .on<Participant>(
-        "presence",
-        { event: "leave" },
-        ({ key, currentPresences, leftPresences }) => {
-          if (
-            !isTabActive() ||
-            // if they are ourselves OR they're still here, early exit
-            room.self.id === key ||
-            currentPresences.length !== 0
-          )
-            return;
-
-          const { displayName } = leftPresences[0]!;
-          toast.info(`${displayName} just left.`);
-        },
-      )
-      .subscribe();
-
-    let inactiveTimer: ReturnType<typeof setTimeout>;
-    const handleInactiveTab = () => {
-      if (isTabActive()) {
-        clearTimeout(inactiveTimer);
-        room.updatePresence(true);
+        // if they are not ourselves...
+        if (room.self.id !== key) {
+          toast.info(`${oldName} changed their display name to ${newName}.`);
+        } else {
+          toast.info(`Display name updated to ${newName}.`);
+        }
       } else {
-        // send leave presence event after 15s
-        inactiveTimer = setTimeout(() => room.updatePresence(false), 15_000);
+        const { displayName, joined } = newPresences[0]!;
+        // if they are not ourselves AND if they join later than we do
+        if (room.self.id !== key && joined > room.self.joined)
+          toast.info(`${displayName} just joined!`);
       }
-    };
-    document.addEventListener("visibilitychange", handleInactiveTab);
+    })
+    .on<Participant>(
+      "presence",
+      { event: "leave" },
+      ({ key, currentPresences, leftPresences }) => {
+        if (
+          !isTabActive() ||
+          // if they are ourselves OR they're still here, early exit
+          room.self.id === key ||
+          currentPresences.length !== 0
+        )
+          return;
 
-    return () => {
-      room.client!.removeChannel(room.channel!);
-      document.removeEventListener("visibilitychange", handleInactiveTab);
-    };
+        const { displayName } = leftPresences[0]!;
+        toast.info(`${displayName} just left.`);
+      },
+    )
+    .subscribe();
+
+  let inactiveTimer: ReturnType<typeof setTimeout>;
+  const handleInactiveTab = () => {
+    if (isTabActive()) {
+      clearTimeout(inactiveTimer);
+      room.updatePresence(true);
+    } else {
+      // send leave presence event after 15s
+      inactiveTimer = setTimeout(() => room.updatePresence(false), 15_000);
+    }
+  };
+  document.addEventListener("visibilitychange", handleInactiveTab);
+
+  const cleanupEffect = $effect.root(() => {
+    $effect(() => {
+      room.self;
+      room.updatePresence(true);
+      localStorage.setItem(LOCAL_STORAGE_STATE_KEY, JSON.stringify(room.self));
+    });
   });
 
-  $effect(() => {
-    room.self;
-    room.updatePresence(true);
-    localStorage.setItem(LOCAL_STORAGE_STATE_KEY, JSON.stringify(room.self));
-  });
+  return () => {
+    room.client!.removeChannel(room.channel!).then(() => delete room.client);
+    document.removeEventListener("visibilitychange", handleInactiveTab);
+    cleanupEffect();
+  };
 };
