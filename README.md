@@ -1,4 +1,6 @@
 # bandori-stamp
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fahmadyasser72%2Fbandori-stamp.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fahmadyasser72%2Fbandori-stamp?ref=badge_shield)
+
 
 Bandori stamp ~~spammer~~ player.
 
@@ -33,3 +35,6 @@ This project uses the following third-party assets:
 ## License
 
 This project is licensed under the [GNU Affero General Public License v3.0](https://www.gnu.org/licenses/agpl-3.0.en.html).
+
+
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fahmadyasser72%2Fbandori-stamp.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fahmadyasser72%2Fbandori-stamp?ref=badge_large)
